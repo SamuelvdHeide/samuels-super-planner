@@ -511,9 +511,17 @@
   #viewNav select,#viewNav button,#dayView input,#dayView button {font:inherit;border:1px solid #ccc;border-radius:6px;background:white;padding:6px}
   #dayView {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
   #dayView h2 {margin:0 0 12px;font-size:1.15rem}
-  #slots {display:grid;grid-template-columns:auto 1fr 24px;align-items:stretch}
-  #slots time {padding:5px;color:#666;font-size:12px}
-  #slots button,#slots i {border:1px solid #eee;border-radius:0;min-height:28px}
+  #gridWrap {container-type:inline-size}
+  #dayView {--clock:56px;--column:calc((max(880px, 100cqw) - 74px)/8);--half:16px;grid-template-columns:max-content minmax(0,1fr)}
+  #slots {display:grid;grid-template-columns:var(--clock) var(--column) 24px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
+  #slots .day-head {font:inherit;letter-spacing:.22em}
+  #slots time {height:var(--half);padding:0 4px;font-size:10px;text-align:right;color:var(--text-soft)}
+  #slots button,#slots i {height:var(--half);padding:0;border:0;border-left:1px solid var(--border-soft);border-radius:0}
+  #slots button {position:relative;font-weight:700;cursor:cell}
+  #slots .hour-start {border-top:1px solid var(--border-soft)}
+  #slots button span {position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;z-index:1;line-height:1}
+  #slots button span.pair {height:calc(2 * var(--half))}
+  @media(max-width:700px){#dayView {--clock:34px;--column:calc((100cqw - 40px)/8);--half:18px}#slots {border-radius:0}#slots .day-head {font-size:10px;letter-spacing:.06em}}
   #slots i.used {background:#888}
   #taskForm {display:flex;gap:6px;flex-wrap:wrap}
   #taskForm input {min-width:0;width:100%}
@@ -522,7 +530,7 @@
   #taskList li {display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #ddd}
   #taskList label {flex:1;overflow-wrap:anywhere}
   #taskList label:has(:checked) {text-decoration:line-through;color:#777}
-  @media(max-width:600px){#dayView {gap:8px;grid-template-columns:1fr 1fr}#viewNav {flex-wrap:wrap} #taskList li {flex-wrap:wrap}}
+  @media(max-width:600px){#dayView {gap:8px;grid-template-columns:max-content minmax(0,1fr)}#viewNav {flex-wrap:wrap} #taskList li {flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -563,7 +571,7 @@
   <div id="gridWrap">
   <div id="grid"></div>
   <section id="dayView" hidden>
-    <div><h2 id="dayName"></h2><div id="slots"></div></div>
+    <div><div id="slots"></div></div>
     <aside><h2>Checklist</h2><form id="taskForm"><label>Taak<input id="taskName" required maxlength="160"></label><label>Uren<input id="estimate" type="number" min="0.5" step="0.5" value="0.5" required></label><button>Toevoegen</button></form>
     <ul id="taskList"></ul><p id="taskTotal"></p></aside>
   </section>
@@ -784,7 +792,7 @@ function renderDay() {
   const tasks = p.tasks?.[day] || [];
   const remainingHours = tasks.filter(task => !task.done).reduce((sum, task) => sum + task.hours, 0);
   el('taskTotal').textContent = remainingHours.toLocaleString('nl') + ' uur te doen';
-  el('dayName').textContent = DAYS[day];
+
   el('taskList').replaceChildren();
   tasks.forEach((task,i) => {
     const li = document.createElement('li');
@@ -802,14 +810,30 @@ function renderDay() {
     el('taskList').append(li);
   });
   const slots = el('slots');
-  slots.replaceChildren();
+  const heading = document.createElement('div');
+  heading.className = 'day-head';
+  heading.innerHTML = '<span class="full"></span><span class="short"></span>';
+  heading.firstChild.textContent = DAYS[day];
+  heading.lastChild.textContent = DAYS[day].slice(0,2);
+  slots.replaceChildren(gapElement('corner'),heading,gapElement('corner'));
+  let previous;
   HOURS.forEach((hour,row) => [0,1].forEach(half => {
     const label = document.createElement('time');
     label.textContent = String(hour).padStart(2,'0') + (half ? ':30' : ':00');
     const button = document.createElement('button');
     const activity = p.activities.find(a => a.id === slotId(p.cells,day,hour,half));
     if (activity) {
-      button.textContent = activity.name;
+      if (previous !== activity.id) {
+        const name = document.createElement('span');
+        name.textContent = activity.name;
+        const pair = !half && slotId(p.cells,day,hour,1) === activity.id;
+        name.classList.toggle('pair',pair);
+        const ctx = measureCanvas.getContext('2d');
+        ctx.font = '700 12px ' + getComputedStyle(slots).fontFamily;
+        const width = heading.clientWidth - 6;
+        name.style.fontSize = Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(activity.name).width))) + 'px';
+        button.append(name);
+      }
       button.style.background = activity.color;
       button.style.color = textColorFor(activity.color);
     }
@@ -825,6 +849,8 @@ function renderDay() {
     const mark = document.createElement('i');
     mark.classList.toggle('used',row*2 + half < remainingHours*2);
     mark.title = 'Geschatte checklisttijd';
+    previous = activity?.id;
+    if (!half) for (const node of [label,button,mark]) node.classList.add('hour-start');
     slots.append(label,button,mark);
   }));
 }
