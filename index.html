@@ -503,6 +503,26 @@
     #verseText { font-size: 12px; }
     #toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
   }
+
+  [hidden] {display:none!important}
+  button.day-head {font:inherit;cursor:pointer;border:0}
+  button.day-head:hover {text-decoration:underline}
+  #viewNav {margin-left:auto;display:flex;gap:6px}
+  #viewNav select,#viewNav button,#dayView input,#dayView button {font:inherit;border:1px solid #ccc;border-radius:6px;background:white;padding:6px}
+  #dayView {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+  #dayView h2 {margin:0 0 12px;font-size:1.15rem}
+  #slots {display:grid;grid-template-columns:auto 1fr 24px;align-items:stretch}
+  #slots time {padding:5px;color:#666;font-size:12px}
+  #slots button,#slots i {border:1px solid #eee;border-radius:0;min-height:28px}
+  #slots i.used {background:#888}
+  #taskForm {display:flex;gap:6px;flex-wrap:wrap}
+  #taskForm input {min-width:0;width:100%}
+  #taskForm label {flex:1;min-width:75px}
+  #taskList {padding:0;list-style:none}
+  #taskList li {display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #ddd}
+  #taskList label {flex:1;overflow-wrap:anywhere}
+  #taskList label:has(:checked) {text-decoration:line-through;color:#777}
+  @media(max-width:600px){#dayView {gap:8px;grid-template-columns:1fr 1fr}#viewNav {flex-wrap:wrap} #taskList li {flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -526,7 +546,7 @@
 <div id="main">
   <div id="topbar">
     <button id="toggleSidebar" title="Zijbalk tonen/verbergen">☰</button>
-    <div id="planTitle" title="Dubbelklik om te hernoemen"></div>
+    <div id="planTitle" title="Dubbelklik om te hernoemen"></div><nav id="viewNav"><button id="weekBtn">Week</button><select aria-label="Dag openen" id="daySelect"></select></nav>
   </div>
 
   <div id="legend">
@@ -542,6 +562,11 @@
 
   <div id="gridWrap">
   <div id="grid"></div>
+  <section id="dayView" hidden>
+    <div><h2 id="dayName"></h2><div id="slots"></div></div>
+    <aside><h2>Checklist</h2><form id="taskForm"><label>Taak<input id="taskName" required maxlength="160"></label><label>Uren<input id="estimate" type="number" min="0.5" step="0.5" value="0.5" required></label><button>Toevoegen</button></form>
+    <ul id="taskList"></ul><p id="taskTotal"></p></aside>
+  </section>
   <div id="belowGrid">
     <div id="verse">
       <div id="verseText"></div>
@@ -689,8 +714,11 @@ function isExtraKey(key) {
 
 /* Ingeplande uren in de week (ma t/m zo), zonder de extra kolom */
 function hoursFor(planning, activityId) {
-  return Object.entries(planning.cells)
-    .filter(([key, id]) => id === activityId && !isExtraKey(key)).length;
+  let hours = 0;
+  DAYS.forEach((_,day) => HOURS.forEach(hour => {
+    for (const half of [0,1]) if (slotId(planning.cells,day,hour,half) === activityId) hours += 0.5;
+  }));
+  return hours;
 }
 
 /* Uren in de extra kolom */
@@ -715,10 +743,96 @@ function nextFreeColor(planning) {
 
 const el = id => document.getElementById(id);
 
+let selectedDay = null;
+const selector = el('daySelect');
+selector.add(new Option('Dag kiezen', ''));
+DAYS.forEach((name, i) => selector.add(new Option(name, i)));
+selector.onchange = () => showDay(selector.value === '' ? null : Number(selector.value));
+el('weekBtn').onclick = () => showDay(null);
+
+function showDay(day) {
+  selectedDay = day;
+  render();
+  el('gridWrap').scrollTop = 0;
+}
+function slotId(cells, day, hour, half) {
+  const key = day + '-' + hour;
+  return half && Object.hasOwn(cells, key + '.5') ? cells[key + '.5'] : cells[key];
+}
+function changeTasks(change) {
+  updateCurrentPlanning(p => ({...p, tasks:{...p.tasks, [selectedDay]:change(p.tasks?.[selectedDay] || [])}}));
+}
+el('taskForm').onsubmit = e => {
+  e.preventDefault();
+  const name = el('taskName').value.trim();
+  if (!name) return;
+  const hours = el('estimate').valueAsNumber;
+  changeTasks(tasks => [...tasks, {name,hours,done:false}]);
+  e.target.reset();
+  el('taskName').focus();
+};
+function renderDay() {
+  const day = selectedDay;
+  const open = day !== null;
+  el('grid').hidden = open;
+  el('dayView').hidden = !open;
+  selector.value = open ? String(day) : '';
+  el('weekBtn').disabled = !open;
+  el('touchHint').hidden = open;
+  if (!open) return;
+  const p = currentPlanning();
+  const tasks = p.tasks?.[day] || [];
+  const total = tasks.reduce((sum,t) => sum + t.hours, 0);
+  el('taskTotal').textContent = total.toLocaleString('nl') + ' uur geschat van 24 uur';
+  el('dayName').textContent = DAYS[day];
+  el('taskList').replaceChildren();
+  tasks.forEach((task,i) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = task.done;
+    check.onchange = () => changeTasks(items => items.map((t,j) => i === j ? {...t,done:check.checked} : t));
+    label.append(check, ' ' + task.name + ' · ' + task.hours.toLocaleString('nl') + ' u');
+    const remove = document.createElement('button');
+    remove.textContent = '×';
+    remove.setAttribute('aria-label','Verwijder ' + task.name);
+    remove.onclick = () => changeTasks(items => items.filter((_,j) => j !== i));
+    li.append(label,remove);
+    el('taskList').append(li);
+  });
+  const slots = el('slots');
+  slots.replaceChildren();
+  HOURS.forEach((hour,row) => [0,1].forEach(half => {
+    const label = document.createElement('time');
+    label.textContent = String(hour).padStart(2,'0') + (half ? ':30' : ':00');
+    const button = document.createElement('button');
+    const activity = p.activities.find(a => a.id === slotId(p.cells,day,hour,half));
+    if (activity) {
+      button.textContent = activity.name;
+      button.style.background = activity.color;
+      button.style.color = textColorFor(activity.color);
+    }
+    button.setAttribute('aria-label',label.textContent + ' ' + (activity?.name || 'leeg'));
+    button.onclick = () => {
+      if (!activeActivityId) return toast('Kies eerst een activiteit of Gum.');
+      const key = day + '-' + hour;
+      const cells = {...p.cells};
+      if (!half) cells[key + '.5'] = slotId(cells,day,hour,1) || null;
+      cells[key + (half ? '.5' : '')] = activeActivityId === ERASER ? null : activeActivityId;
+      updateCurrentPlanning(plan => ({...plan,cells}));
+    };
+    const mark = document.createElement('i');
+    mark.classList.toggle('used',row*2 + half < total*2);
+    mark.title = 'Geschatte checklisttijd';
+    slots.append(label,button,mark);
+  }));
+}
 function render() {
   renderSidebar();
   renderLegend();
-  renderGrid();
+  renderDay();
+  if (selectedDay === null) renderGrid();
   renderNotes();
   el('sidebar').classList.toggle('closed', !state.sidebarOpen);
   el('backdrop').classList.toggle('show', state.sidebarOpen && isPhone());
@@ -867,7 +981,7 @@ function deleteActivity(id) {
   updateCurrentPlanning(p => ({
     ...p,
     activities: p.activities.filter(a => a.id !== id),
-    cells: Object.fromEntries(Object.entries(p.cells).filter(([, v]) => v !== id))
+    cells: Object.fromEntries(Object.entries(p.cells).map(([k,v]) => [k,v === id ? null : v]))
   }));
 }
 
@@ -926,9 +1040,10 @@ function renderGrid() {
   const corner = document.createElement('div');
   corner.className = 'corner';
   grid.appendChild(corner);
-  COLUMNS.forEach(column => {
+  COLUMNS.forEach((column, index) => {
     if (column.extra) grid.appendChild(gapElement('gap-head'));
-    const head = document.createElement('div');
+    const head = document.createElement(column.extra ? 'div' : 'button');
+    if (!column.extra) head.onclick = () => showDay(index);
     head.className = 'day-head' + (column.extra ? ' extra' : '');
     if (column.title) head.title = column.title;
     const full = document.createElement('span');
@@ -972,6 +1087,14 @@ function renderGrid() {
           const above = row > 0 ? planning.cells[day + '-' + HOURS[row - 1]] : undefined;
           if (above !== activityId || row === 0) cell.textContent = activity.name;
         }
+      }
+      const second = slotId(planning.cells,day,hour,1);
+      if (second !== activityId && (second || activityId)) {
+        const firstAct = planning.activities.find(a => a.id === activityId);
+        const secondAct = planning.activities.find(a => a.id === second);
+        cell.style.background = 'linear-gradient(to bottom,' + (firstAct?.color || 'white') + ' 50%,' + (secondAct?.color || 'white') + ' 50%)';
+        cell.textContent = '';
+        cell.title = (firstAct?.name || 'Vrij') + ' / ' + (secondAct?.name || 'Vrij');
       }
       grid.appendChild(cell);
     }
@@ -1037,6 +1160,7 @@ function commitDrag() {
     for (let d = minDay; d <= maxDay; d++) {
       for (let r = minRow; r <= maxRow; r++) {
         const h = HOURS[r];
+        delete cells[d + '-' + h + '.5'];
         if (erase) delete cells[d + '-' + h];
         else cells[d + '-' + h] = activeActivityId;
       }
