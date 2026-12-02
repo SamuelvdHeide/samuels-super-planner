@@ -782,8 +782,8 @@ function renderDay() {
   if (!open) return;
   const p = currentPlanning();
   const tasks = p.tasks?.[day] || [];
-  const total = tasks.reduce((sum,t) => sum + t.hours, 0);
-  el('taskTotal').textContent = total.toLocaleString('nl') + ' uur geschat van 24 uur';
+  const remainingHours = tasks.filter(task => !task.done).reduce((sum, task) => sum + task.hours, 0);
+  el('taskTotal').textContent = remainingHours.toLocaleString('nl') + ' uur te doen';
   el('dayName').textContent = DAYS[day];
   el('taskList').replaceChildren();
   tasks.forEach((task,i) => {
@@ -823,7 +823,7 @@ function renderDay() {
       updateCurrentPlanning(plan => ({...plan,cells}));
     };
     const mark = document.createElement('i');
-    mark.classList.toggle('used',row*2 + half < total*2);
+    mark.classList.toggle('used',row*2 + half < remainingHours*2);
     mark.title = 'Geschatte checklisttijd';
     slots.append(label,button,mark);
   }));
