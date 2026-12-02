@@ -819,7 +819,7 @@ el('taskForm').onsubmit = e => {
   const name = el('taskName').value.trim();
   if (!name) return;
   const hours = el('estimate').valueAsNumber;
-  changeTasks(tasks => [...tasks, {name,hours,done:false}]);
+  changeTasks(tasks => [...tasks, {name,hours,totalHours:hours,done:false}]);
   e.target.reset();
   el('taskName').focus();
 };
@@ -873,7 +873,10 @@ function renderDay() {
   const p = currentPlanning();
   const tasks = p.tasks?.[day] || [];
   const remainingHours = tasks.filter(task => !task.done).reduce((sum, task) => sum + task.hours, 0);
-  el('taskTotal').textContent = remainingHours.toLocaleString('nl') + ' uur te doen';
+  const totalHours = tasks.reduce((sum, task) => sum + (task.totalHours ?? task.hours), 0);
+  el('taskTotal').textContent = remainingHours.toLocaleString('nl') + ' uur te doen · ' +
+    (totalHours - remainingHours).toLocaleString('nl') + ' uur afgerond · ' +
+    totalHours.toLocaleString('nl') + ' uur totaal';
 
   el('taskList').replaceChildren();
   tasks.forEach((task,i) => {
@@ -883,7 +886,8 @@ function renderDay() {
     check.type = 'checkbox';
     check.checked = task.done;
     check.onchange = () => changeTasks(items => items.map((t,j) => i === j ? {...t,done:check.checked} : t));
-    label.append(check, ' ' + task.name + ' · ' + task.hours.toLocaleString('nl') + ' u');
+    label.append(check, ' ' + task.name + ' · ' + (task.done ? 0 : task.hours).toLocaleString('nl') + ' van ' +
+      (task.totalHours ?? task.hours).toLocaleString('nl') + ' u over');
     const remove = document.createElement('button');
     remove.textContent = '×';
     remove.setAttribute('aria-label','Verwijder ' + task.name);
@@ -983,7 +987,7 @@ function renderDay() {
               removed.set(i,(removed.get(i) || 0) + 0.5);
             }
             changeTasks(items => items.map((item,i) => removed.has(i)
-              ? {...item,hours:Math.max(0,item.hours - removed.get(i))} : item));
+              ? {...item,totalHours:item.totalHours ?? item.hours,hours:Math.max(0,item.hours - removed.get(i))} : item));
           });
         };
       }
