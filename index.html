@@ -411,7 +411,7 @@
 
   /* ---------- Touchbediening (iPhone/iPad) ---------- */
   .cell { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  #grid.painting { touch-action: none; }
+  #grid.painting, #slots.painting { touch-action: none; }
   .cell.painting-start::before {
     content: "";
     position: absolute; inset: 2px;
@@ -513,16 +513,19 @@
   #dayView h2 {margin:0 0 12px;font-size:1.15rem}
   #gridWrap {container-type:inline-size}
   #dayView {--clock:56px;--column:calc((max(880px, 100cqw) - 74px)/8);--half:16px;grid-template-columns:max-content minmax(0,1fr)}
-  #slots {display:grid;grid-template-columns:var(--clock) var(--column) 24px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
+  #slots {display:grid;grid-template-columns:var(--clock) repeat(2,var(--column));border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
   #slots .day-head {font:inherit;letter-spacing:.22em}
   #slots time {height:var(--half);padding:0 4px;font-size:10px;text-align:right;color:var(--text-soft)}
   #slots button,#slots i {height:var(--half);padding:0;border:0;border-left:1px solid var(--border-soft);border-radius:0}
   #slots button {position:relative;font-weight:700;cursor:cell}
   #slots .hour-start {border-top:1px solid var(--border-soft)}
-  #slots button span {position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;z-index:1;line-height:1}
-  #slots button span.pair {height:calc(2 * var(--half))}
+  #slots .slot-name {position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;z-index:1;line-height:1}
+  #slots .slot-name.pair {height:calc(2 * var(--half))}
   @media(max-width:700px){#dayView {--clock:34px;--column:calc((100cqw - 40px)/8);--half:18px}#slots {border-radius:0}#slots .day-head {font-size:10px;letter-spacing:.06em}}
-  #slots i.used {background:#888}
+  #slots i {position:relative;font-style:normal;text-align:center;font-weight:700}
+  #slots i.used {background:#ddd}
+  #slots button.cell {line-height:1;overflow:visible}
+  @media(max-width:700px){#slots .check-head {font-size:clamp(6px,1.4vw,10px);letter-spacing:0}}
   #taskForm {display:flex;gap:6px;flex-wrap:wrap}
   #taskForm input {min-width:0;width:100%}
   #taskForm label {flex:1;min-width:75px}
@@ -815,7 +818,24 @@ function renderDay() {
   heading.innerHTML = '<span class="full"></span><span class="short"></span>';
   heading.firstChild.textContent = DAYS[day];
   heading.lastChild.textContent = DAYS[day].slice(0,2);
-  slots.replaceChildren(gapElement('corner'),heading,gapElement('corner'));
+  const checklistHead = document.createElement('div');
+  checklistHead.className = 'day-head check-head';
+  checklistHead.textContent = 'Checklist';
+  slots.replaceChildren(gapElement('corner'),heading,checklistHead);
+  const pending = tasks.filter(task => !task.done);
+  let taskIndex = 0;
+  let taskStart = 0;
+  function slotName(text,pair) {
+    const name = document.createElement('span');
+    name.textContent = text;
+    name.className = 'slot-name';
+    name.classList.toggle('pair',pair);
+    const ctx = measureCanvas.getContext('2d');
+    ctx.font = '700 12px ' + getComputedStyle(slots).fontFamily;
+    const width = heading.clientWidth - 6;
+    name.style.fontSize = Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(text).width))) + 'px';
+    return name;
+  }
   let previous;
   HOURS.forEach((hour,row) => [0,1].forEach(half => {
     const label = document.createElement('time');
@@ -824,31 +844,31 @@ function renderDay() {
     const activity = p.activities.find(a => a.id === slotId(p.cells,day,hour,half));
     if (activity) {
       if (previous !== activity.id) {
-        const name = document.createElement('span');
-        name.textContent = activity.name;
         const pair = !half && slotId(p.cells,day,hour,1) === activity.id;
-        name.classList.toggle('pair',pair);
-        const ctx = measureCanvas.getContext('2d');
-        ctx.font = '700 12px ' + getComputedStyle(slots).fontFamily;
-        const width = heading.clientWidth - 6;
-        name.style.fontSize = Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(activity.name).width))) + 'px';
-        button.append(name);
+        button.append(slotName(activity.name,pair));
       }
       button.style.background = activity.color;
       button.style.color = textColorFor(activity.color);
     }
     button.setAttribute('aria-label',label.textContent + ' ' + (activity?.name || 'leeg'));
-    button.onclick = () => {
-      if (!activeActivityId) return toast('Kies eerst een activiteit of Gum.');
-      const key = day + '-' + hour;
-      const cells = {...p.cells};
-      if (!half) cells[key + '.5'] = slotId(cells,day,hour,1) || null;
-      cells[key + (half ? '.5' : '')] = activeActivityId === ERASER ? null : activeActivityId;
-      updateCurrentPlanning(plan => ({...plan,cells}));
+    const index = row * 2 + half;
+    button.className = 'cell';
+    button.dataset.day = day;
+    button.dataset.row = index;
+    button.onclick = event => {
+      if (event.detail === 0 && beginPaint({day,row:index},activeActivityId === ERASER)) commitDrag();
     };
     const mark = document.createElement('i');
-    mark.classList.toggle('used',row*2 + half < remainingHours*2);
-    mark.title = 'Geschatte checklisttijd';
+    const task = pending[taskIndex];
+    if (task) {
+      mark.className = 'used';
+      mark.title = task.name;
+      if (index === taskStart) mark.append(slotName(task.name,task.hours >= 1));
+      if (index + 1 >= taskStart + task.hours * 2) {
+        taskStart = index + 1;
+        taskIndex++;
+      }
+    }
     previous = activity?.id;
     if (!half) for (const node of [label,button,mark]) node.classList.add('hour-start');
     slots.append(label,button,mark);
@@ -1169,7 +1189,7 @@ function updatePreview() {
   const maxDay = Math.max(drag.startDay, drag.endDay);
   const minRow = Math.min(drag.startRow, drag.endRow);
   const maxRow = Math.max(drag.startRow, drag.endRow);
-  document.querySelectorAll('#grid .cell').forEach(cell => {
+  el(selectedDay === null ? 'grid' : 'slots').querySelectorAll('.cell').forEach(cell => {
     const d = Number(cell.dataset.day), r = Number(cell.dataset.row);
     cell.classList.toggle('preview', d >= minDay && d <= maxDay && r >= minRow && r <= maxRow);
   });
@@ -1185,6 +1205,13 @@ function commitDrag() {
     const cells = { ...p.cells };
     for (let d = minDay; d <= maxDay; d++) {
       for (let r = minRow; r <= maxRow; r++) {
+        if (selectedDay !== null) {
+          const hour = HOURS[Math.floor(r / 2)];
+          const key = d + '-' + hour;
+          if (r % 2 === 0) cells[key + '.5'] = slotId(cells,d,hour,1) || null;
+          cells[key + (r % 2 ? '.5' : '')] = erase ? null : activeActivityId;
+          continue;
+        }
         const h = HOURS[r];
         delete cells[d + '-' + h + '.5'];
         if (erase) delete cells[d + '-' + h];
@@ -1197,7 +1224,7 @@ function commitDrag() {
 
 function cancelDrag() {
   drag = null;
-  document.querySelectorAll('#grid .cell.preview').forEach(c => c.classList.remove('preview'));
+  document.querySelectorAll('.cell.preview').forEach(c => c.classList.remove('preview'));
 }
 
 /* Start het inkleuren; false als er nog geen activiteit gekozen is */
@@ -1212,8 +1239,7 @@ function beginPaint(cell, erase) {
   return true;
 }
 
-function initGridEvents() {
-  const grid = el('grid');
+function initGridEvents(grid) {
   let touchGuardUntil = 0;   // negeert de nep-muisklik die iOS na een aanraking stuurt
 
   /* ---------- Muis ---------- */
@@ -1234,7 +1260,7 @@ function initGridEvents() {
   });
 
   grid.addEventListener('contextmenu', e => e.preventDefault());
-  window.addEventListener('mouseup', commitDrag);
+
 
   /* ---------- Aanraken: tik = één vakje, vasthouden + slepen = meerdere ---------- */
   const LONG_PRESS_MS = 260;
@@ -1596,7 +1622,9 @@ if (window.matchMedia('(hover: none)').matches) {
 window.addEventListener('resize', () => requestAnimationFrame(fitCellLabels));
 el('sidebar').addEventListener('transitionend', fitCellLabels);
 buildPalette();
-initGridEvents();
+initGridEvents(el('grid'));
+initGridEvents(el('slots'));
+window.addEventListener('mouseup', commitDrag);
 initActivityForm();
 initSidebar();
 initImportExport();
