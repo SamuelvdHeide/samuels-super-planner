@@ -513,19 +513,19 @@
   #dayView h2 {margin:0 0 12px;font-size:1.15rem}
   #gridWrap {container-type:inline-size}
   #dayView {--clock:56px;--column:calc((max(880px, 100cqw) - 74px)/8);--half:16px;grid-template-columns:max-content minmax(0,1fr)}
-  #slots {display:grid;grid-template-columns:var(--clock) repeat(2,var(--column));border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
-  #slots .day-head {font:inherit;letter-spacing:.22em}
-  #slots time {height:var(--half);padding:0 4px;font-size:10px;text-align:right;color:var(--text-soft)}
-  #slots button,#slots i {height:var(--half);padding:0;border:0;border-left:1px solid var(--border-soft);border-radius:0}
-  #slots button {position:relative;font-weight:700;cursor:cell}
-  #slots .hour-start {border-top:1px solid var(--border-soft)}
-  #slots .slot-name {position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;z-index:1;line-height:1}
-  #slots .slot-name.pair {height:calc(2 * var(--half))}
-  @media(max-width:700px){#dayView {--clock:34px;--column:calc((100cqw - 40px)/8);--half:18px}#slots {border-radius:0}#slots .day-head {font-size:10px;letter-spacing:.06em}}
-  #slots i {position:relative;font-style:normal;text-align:center;font-weight:700}
-  #slots i.used {background:#ddd}
-  #slots button.cell {line-height:1;overflow:visible}
-  @media(max-width:700px){#slots .check-head {font-size:clamp(6px,1.4vw,10px);letter-spacing:0}}
+  :is(#slots,#taskHours) {display:grid;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
+  :is(#slots,#taskHours) .day-head {font:inherit;letter-spacing:.22em}
+  :is(#slots,#taskHours) time {height:var(--half);padding:0 4px;font-size:10px;text-align:right;color:var(--text-soft)}
+  :is(#slots,#taskHours) button,:is(#slots,#taskHours) i {height:var(--half);padding:0;border:0;border-left:1px solid var(--border-soft);border-radius:0}
+  :is(#slots,#taskHours) button {position:relative;font-weight:700;cursor:cell}
+  :is(#slots,#taskHours) .hour-start {border-top:1px solid var(--border-soft)}
+  :is(#slots,#taskHours) .slot-name {position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;z-index:1;line-height:1}
+  :is(#slots,#taskHours) .slot-name.pair {height:calc(2 * var(--half))}
+  @media(max-width:700px){#dayView {--clock:34px;--column:calc((100cqw - 40px)/8);--half:18px}:is(#slots,#taskHours) {border-radius:0}:is(#slots,#taskHours) .day-head {font-size:10px;letter-spacing:.06em}}
+  :is(#slots,#taskHours) i {position:relative;font-style:normal;text-align:center;font-weight:700}
+  :is(#slots,#taskHours) i.used {background:#ddd}
+  :is(#slots,#taskHours) button.cell {line-height:1;overflow:visible}
+  @media(max-width:700px){:is(#slots,#taskHours) .check-head {font-size:clamp(6px,1.4vw,10px);letter-spacing:0}}
   #taskForm {display:flex;gap:6px;flex-wrap:wrap}
   #taskForm input {min-width:0;width:100%}
   #taskForm label {flex:1;min-width:75px}
@@ -538,17 +538,38 @@
   #gridWrap:has(#dayView:not([hidden])) {container-type:size;min-height:0}
   #dayView:not([hidden]) ~ #belowGrid {display:none}
   #dayView {height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}
-  #dayView > div,#slots {height:100%;min-height:0}
-  #slots {grid-template-rows:auto repeat(48,minmax(0,1fr))}
-  #slots time,#slots button.cell,#slots i {height:100%;min-height:0}
-  #slots time {position:relative;font-size:min(11px,3cqh);line-height:1}
-  #slots .slot-name.pair {height:200%}
-  #slots .slot-name {font-size:min(var(--label-size),1.95cqh)}
-  #slots .slot-name.pair {font-size:min(var(--label-size),3.7cqh)}
+  #dayView > div,:is(#slots,#taskHours) {height:100%;min-height:0}
+  :is(#slots,#taskHours) {grid-template-rows:auto repeat(48,minmax(0,1fr))}
+  :is(#slots,#taskHours) time,:is(#slots,#taskHours) button.cell,:is(#slots,#taskHours) i {height:100%;min-height:0}
+  :is(#slots,#taskHours) time {position:relative;font-size:min(11px,3cqh);line-height:1}
+  :is(#slots,#taskHours) .slot-name.pair {height:200%}
+  :is(#slots,#taskHours) .slot-name {font-size:min(var(--label-size),1.95cqh)}
+  :is(#slots,#taskHours) .slot-name.pair {font-size:min(var(--label-size),3.7cqh)}
   #dayView aside {min-width:0;min-height:0;display:flex;flex-direction:column}
   #taskList {min-height:0;overflow:auto}
   #taskTotal {margin:4px 0}
-  #slots button:hover {box-shadow:inset 0 0 0 1px #777}
+  :is(#slots,#taskHours) button:hover {box-shadow:inset 0 0 0 1px #777}
+
+  #dayView {grid-template-columns:max-content minmax(0,1fr) var(--column) minmax(215px,min(32%,420px));gap:clamp(8px,1.3cqw,20px)}
+  #slots {grid-template-columns:var(--clock) calc(var(--column) * 1.5)}
+  #taskHours {grid-column:3;grid-template-columns:minmax(0,1fr);height:100%;min-height:0}
+  #dayView aside {align-self:start;max-height:100%;padding:clamp(10px,1.5cqw,22px);border:1px solid #d5e0d9;border-radius:14px;background:white;box-shadow:0 3px 14px #20352a0a}
+  #taskForm {display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,25%);gap:10px}
+  #taskForm label {min-width:0;font-size:12px;font-weight:600;color:#46584c}
+  #taskForm input {margin-top:4px;padding:8px}
+  #taskForm button {grid-column:1/-1;background:#226c49;color:white;border:0;font-weight:600}
+  #taskList {margin:12px 0}
+  #taskList label {cursor:pointer}
+  #taskList input {accent-color:#21834e;width:17px;height:17px;vertical-align:middle}
+  #taskList label:has(:checked) {color:#417650}
+  #taskTotal {font-size:13px;font-weight:600;color:#316047}
+  @container (max-width:620px) {
+    #dayView {--clock:30px;--column:max(46px,12cqw);grid-template-columns:max-content var(--column) minmax(0,1fr);gap:5px}
+    #taskHours {grid-column:2}
+    #taskForm {grid-template-columns:minmax(0,1fr)}
+    #dayView aside {padding:8px}
+    #taskHours .day-head {letter-spacing:0;font-size:10px}
+  }
 </style>
 </head>
 <body>
@@ -590,6 +611,7 @@
   <div id="grid"></div>
   <section id="dayView" hidden>
     <div><div id="slots"></div></div>
+    <div id="taskHours" aria-label="Openstaande checklisturen"></div>
     <aside><h2>Checklist</h2><form id="taskForm"><label>Taak<input id="taskName" required maxlength="160"></label><label>Uren<input id="estimate" type="number" min="0.5" step="0.5" value="0.5" required></label><button>Toevoegen</button></form>
     <ul id="taskList"></ul><p id="taskTotal"></p></aside>
   </section>
@@ -836,18 +858,20 @@ function renderDay() {
   const checklistHead = document.createElement('div');
   checklistHead.className = 'day-head check-head';
   checklistHead.textContent = 'Checklist';
-  slots.replaceChildren(gapElement('corner'),heading,checklistHead);
+  slots.replaceChildren(gapElement('corner'),heading);
+  const taskHours = el('taskHours');
+  taskHours.replaceChildren(checklistHead);
   const pending = tasks.filter(task => !task.done);
   let taskIndex = 0;
   let taskStart = 0;
-  function slotName(text,pair) {
+  function slotName(text,pair,labelHeading) {
     const name = document.createElement('span');
     name.textContent = text;
     name.className = 'slot-name';
     name.classList.toggle('pair',pair);
     const ctx = measureCanvas.getContext('2d');
     ctx.font = '700 12px ' + getComputedStyle(slots).fontFamily;
-    const width = heading.clientWidth - 6;
+    const width = (labelHeading || heading).clientWidth - 6;
     name.style.setProperty('--label-size', Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(text).width))) + 'px');
     return name;
   }
@@ -881,7 +905,7 @@ function renderDay() {
     if (task) {
       mark.className = 'used';
       mark.title = task.name;
-      if (index === taskStart) mark.append(slotName(task.name,task.hours >= 1));
+      if (index === taskStart) mark.append(slotName(task.name,task.hours >= 1,checklistHead));
       if (index + 1 >= taskStart + task.hours * 2) {
         taskStart = index + 1;
         taskIndex++;
@@ -889,7 +913,8 @@ function renderDay() {
     }
     previous = activity?.id;
     if (!half) for (const node of [label,button,mark]) node.classList.add('hour-start');
-    slots.append(label,button,mark);
+    slots.append(label,button);
+    taskHours.append(mark);
   }));
 }
 function render() {
