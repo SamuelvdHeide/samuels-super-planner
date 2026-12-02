@@ -570,6 +570,10 @@
     #dayView aside {padding:8px}
     #taskHours .day-head {letter-spacing:0;font-size:10px}
   }
+  .task-grip {touch-action:none;user-select:none;cursor:grab;color:#597362;padding:4px;font-size:20px}
+  .task-grip:active {cursor:grabbing}
+  #taskHours .erasable {touch-action:none;cursor:crosshair}
+  #taskHours .erase-preview {background:#f7cece}
 </style>
 </head>
 <body>
@@ -819,6 +823,44 @@ el('taskForm').onsubmit = e => {
   e.target.reset();
   el('taskName').focus();
 };
+function writeHalf(cells, day, row, value) {
+  const hour = HOURS[Math.floor(row / 2)];
+  const key = day + '-' + hour;
+  if (row % 2 === 0) cells[key + '.5'] = slotId(cells,day,hour,1) || null;
+  cells[key + (row % 2 ? '.5' : '')] = value;
+}
+
+function scheduleTask(task, row) {
+  const count = task.hours * 2;
+  if (row + count > HOURS.length * 2) return toast('Deze taak past niet meer vanaf dit halfuur.');
+  updateCurrentPlanning(p => {
+    const activity = p.activities.find(a => a.name === task.name) ||
+      {id:crypto.randomUUID(), name:task.name, color:'#d1d5db'};
+    const cells = {...p.cells};
+    for (let offset = 0; offset < count; offset++) writeHalf(cells,selectedDay,row + offset,activity.id);
+    const activities = p.activities.includes(activity) ? p.activities : [...p.activities,activity];
+    return {...p,cells,activities};
+  });
+}
+
+function trackRange(handle, event, selector, preview, finish) {
+  if (event.button !== 0 || !event.isPrimary) return;
+  event.preventDefault();
+  handle.setPointerCapture(event.pointerId);
+  const targetAt = e => document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
+  preview(targetAt(event));
+  handle.onpointermove = e => preview(targetAt(e));
+  handle.onpointerup = e => {
+    const target = targetAt(e);
+    cleanup();
+    finish(target);
+  };
+  handle.onlostpointercapture = cleanup;
+  function cleanup() {
+    handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = null;
+    preview(null);
+  }
+}
 function renderDay() {
   const day = selectedDay;
   const open = day !== null;
@@ -846,6 +888,21 @@ function renderDay() {
     remove.textContent = '×';
     remove.setAttribute('aria-label','Verwijder ' + task.name);
     remove.onclick = () => changeTasks(items => items.filter((_,j) => j !== i));
+    if (!task.done && task.hours > 0) {
+      const grip = document.createElement('span');
+      grip.className = 'task-grip';
+      grip.textContent = '⠿';
+      grip.title = 'Sleep naar een halfuur in de dagplanning';
+      grip.onpointerdown = event => {
+        const slots = [...el('slots').querySelectorAll('.cell')];
+        trackRange(grip,event,'#slots .cell',target => {
+          const start = target ? Number(target.dataset.row) : -1;
+          slots.forEach((cell,j) => cell.classList.toggle('preview',
+            start >= 0 && start + task.hours*2 <= slots.length && j >= start && j < start + task.hours*2));
+        },target => { if (target) scheduleTask(task,Number(target.dataset.row)); });
+      };
+      li.append(grip);
+    }
     li.append(label,remove);
     el('taskList').append(li);
   });
@@ -861,7 +918,7 @@ function renderDay() {
   slots.replaceChildren(gapElement('corner'),heading);
   const taskHours = el('taskHours');
   taskHours.replaceChildren(checklistHead);
-  const pending = tasks.filter(task => !task.done);
+  const pending = tasks.filter(task => !task.done && task.hours > 0);
   let taskIndex = 0;
   let taskStart = 0;
   function slotName(text,pair,labelHeading) {
@@ -905,6 +962,31 @@ function renderDay() {
     if (task) {
       mark.className = 'used';
       mark.title = task.name;
+      mark.dataset.task = tasks.indexOf(task);
+      mark.dataset.row = index;
+      if (activeActivityId === ERASER) {
+        mark.classList.add('erasable');
+        mark.onpointerdown = event => {
+          const marks = [...taskHours.querySelectorAll('[data-task]')];
+          const inRange = (node,end) => {
+            const row = Number(node.dataset.row);
+            return row >= Math.min(index,end) && row <= Math.max(index,end);
+          };
+          trackRange(mark,event,'#taskHours [data-task]',target => {
+            marks.forEach(node => node.classList.toggle('erase-preview',
+              !!target && inRange(node,Number(target.dataset.row))));
+          },target => {
+            if (!target) return;
+            const removed = new Map();
+            for (const node of marks.filter(node => inRange(node,Number(target.dataset.row)))) {
+              const i = Number(node.dataset.task);
+              removed.set(i,(removed.get(i) || 0) + 0.5);
+            }
+            changeTasks(items => items.map((item,i) => removed.has(i)
+              ? {...item,hours:Math.max(0,item.hours - removed.get(i))} : item));
+          });
+        };
+      }
       if (index === taskStart) mark.append(slotName(task.name,task.hours >= 1,checklistHead));
       if (index + 1 >= taskStart + task.hours * 2) {
         taskStart = index + 1;
@@ -1249,10 +1331,7 @@ function commitDrag() {
     for (let d = minDay; d <= maxDay; d++) {
       for (let r = minRow; r <= maxRow; r++) {
         if (selectedDay !== null) {
-          const hour = HOURS[Math.floor(r / 2)];
-          const key = d + '-' + hour;
-          if (r % 2 === 0) cells[key + '.5'] = slotId(cells,d,hour,1) || null;
-          cells[key + (r % 2 ? '.5' : '')] = erase ? null : activeActivityId;
+          writeHalf(cells,d,r,erase ? null : activeActivityId);
           continue;
         }
         const h = HOURS[r];
