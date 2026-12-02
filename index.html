@@ -534,6 +534,21 @@
   #taskList label {flex:1;overflow-wrap:anywhere}
   #taskList label:has(:checked) {text-decoration:line-through;color:#777}
   @media(max-width:600px){#dayView {gap:8px;grid-template-columns:max-content minmax(0,1fr)}#viewNav {flex-wrap:wrap} #taskList li {flex-wrap:wrap}}
+
+  #gridWrap:has(#dayView:not([hidden])) {container-type:size;min-height:0}
+  #dayView:not([hidden]) ~ #belowGrid {display:none}
+  #dayView {height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}
+  #dayView > div,#slots {height:100%;min-height:0}
+  #slots {grid-template-rows:auto repeat(48,minmax(0,1fr))}
+  #slots time,#slots button.cell,#slots i {height:100%;min-height:0}
+  #slots time {position:relative;font-size:min(11px,3cqh);line-height:1}
+  #slots .slot-name.pair {height:200%}
+  #slots .slot-name {font-size:min(var(--label-size),1.95cqh)}
+  #slots .slot-name.pair {font-size:min(var(--label-size),3.7cqh)}
+  #dayView aside {min-width:0;min-height:0;display:flex;flex-direction:column}
+  #taskList {min-height:0;overflow:auto}
+  #taskTotal {margin:4px 0}
+  #slots button:hover {box-shadow:inset 0 0 0 1px #777}
 </style>
 </head>
 <body>
@@ -833,14 +848,17 @@ function renderDay() {
     const ctx = measureCanvas.getContext('2d');
     ctx.font = '700 12px ' + getComputedStyle(slots).fontFamily;
     const width = heading.clientWidth - 6;
-    name.style.fontSize = Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(text).width))) + 'px';
+    name.style.setProperty('--label-size', Math.max(7,Math.min(pair ? 20 : 14,Math.floor(12 * width / ctx.measureText(text).width))) + 'px');
     return name;
   }
   let previous;
   HOURS.forEach((hour,row) => [0,1].forEach(half => {
     const label = document.createElement('time');
     label.textContent = String(hour).padStart(2,'0') + (half ? ':30' : ':00');
+    const slotTime = label.textContent;
+    if (half) label.textContent = '';
     const button = document.createElement('button');
+    button.title = slotTime;
     const activity = p.activities.find(a => a.id === slotId(p.cells,day,hour,half));
     if (activity) {
       if (previous !== activity.id) {
@@ -850,7 +868,7 @@ function renderDay() {
       button.style.background = activity.color;
       button.style.color = textColorFor(activity.color);
     }
-    button.setAttribute('aria-label',label.textContent + ' ' + (activity?.name || 'leeg'));
+    button.setAttribute('aria-label',slotTime + ' ' + (activity?.name || 'leeg'));
     const index = row * 2 + half;
     button.className = 'cell';
     button.dataset.day = day;
